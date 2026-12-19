@@ -1,6 +1,6 @@
 from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, Unicode
 from sqlalchemy import text as sql_text
-from database import Base
+from db.database import Base
 
 
 class User(Base):

@@ -1,5 +1,5 @@
 from sqlalchemy import select
-from models import Crop, RecommendationCrop
+from db.models import Crop, RecommendationCrop
 
 
 def add_crop(db, name, description=""):

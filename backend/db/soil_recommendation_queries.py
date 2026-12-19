@@ -1,5 +1,5 @@
 from sqlalchemy import select
-from models import SoilData, Recommendation, RecommendationCrop, Crop
+from db.models import SoilData, Recommendation, RecommendationCrop, Crop
 
 
 def save_recommendation(db, user_id, n, p, k, ph, temperature, humidity, rainfall, top_crops):

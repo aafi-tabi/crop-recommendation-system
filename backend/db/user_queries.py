@@ -1,5 +1,5 @@
 from sqlalchemy import select
-from models import User
+from db.models import User, SoilData, Advice
 
 
 def create_user(db, name, email, password_hash, role):
@@ -34,3 +34,9 @@ def delete_user(db, user_id):
     db.delete(user)
     db.commit()
     return True
+
+
+def is_user_in_use(db, user_id):
+    soil = db.scalars(select(SoilData).where(SoilData.user_id == user_id)).first()
+    advice = db.scalars(select(Advice).where(Advice.expert_id == user_id)).first()
+    return soil is not None or advice is not None
