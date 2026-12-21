@@ -60,3 +60,12 @@ def get_recommendation(db, recommendation_id):
     ).all()
 
     return {"recommendation": recommendation, "soil": soil, "crops": crops}
+
+
+def list_all_recommendations(db):
+    query = (
+        select(Recommendation, SoilData)
+        .join(SoilData, Recommendation.soil_id == SoilData.id)
+        .order_by(Recommendation.created_at.desc())
+    )
+    return db.execute(query).all()
