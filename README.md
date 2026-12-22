@@ -1,8 +1,48 @@
 # Crop Recommendation System
 
-A web application that suggests suitable crops from soil and weather values. The user enters nitrogen (N), phosphorus (P), potassium (K), soil pH, temperature, humidity and rainfall. A machine learning model returns the three highest-ranked crops with their scores.
+![Python](https://img.shields.io/badge/Python-3.12%2B-blue) ![FastAPI](https://img.shields.io/badge/FastAPI-API-009688) ![SQL Server](https://img.shields.io/badge/MS%20SQL%20Server-database-red) ![scikit-learn](https://img.shields.io/badge/scikit--learn-Random%20Forest-orange) ![Accuracy](https://img.shields.io/badge/test%20accuracy-99.55%25-brightgreen)
 
-This README currently covers the **machine learning part** (folder `ml/`), the **database**, and the **backend** data access and business logic layers (folder `backend/`). The remaining API routes, the frontend, tests and deployment will be added as they are built.
+A web application that suggests suitable crops from soil and weather values. A farmer enters nitrogen (N), phosphorus (P), potassium (K), soil pH, temperature, humidity and rainfall. A machine learning model returns the **three highest-ranked crops with scores**. Agriculture experts can review each recommendation and add advice, and admins manage users and crops.
+
+## Key features
+
+- **Top-3 crop recommendation** from a Random Forest trained on 22 crops (99.55% test accuracy on the dataset).
+- **Three roles** (farmer, expert, admin) with role-based access control.
+- **Secure login**: bcrypt password hashes and JWT tokens (60 minutes).
+- **Clear input validation**: every problem with the seven values is reported together.
+- **Safe saving**: soil data, recommendation and crops are saved in one transaction, so nothing is half-saved.
+- **Privacy**: a farmer can only open their own history.
+- **Layered architecture**: routes, services and data access are separate and easy to test or replace.
+
+## Architecture
+
+```
+Client (Swagger for now; React frontend to be added)
+   |
+   v
+routes/    receive the request, check the role, return JSON
+   |
+   v
+services/  validation and business rules (no SQL)
+   |            \
+   v             v
+db/         ml/predict.py + model.joblib
+   |
+   v
+SQL Server (db_CropRecommendation, six tables)
+```
+
+Each layer talks only to the layer next to it. Errors travel upward: a service raises `ValueError` or `PermissionError`, and the route turns it into an HTTP status (400, 401, 403, 404 or 409).
+
+## Roles
+
+| Role | Can do |
+|---|---|
+| Farmer | Request recommendations, view own history and expert advice |
+| Expert | View all recommendations and add advice |
+| Admin | Manage users (list, change role, delete) and crops (add, update, delete) |
+
+New registrations are always farmers. An admin promotes users.
 
 ## Project structure
 
@@ -18,40 +58,69 @@ backend/
     advice_queries.py       advice functions
   services/                 Business Logic Layer (rules, no SQL)
     auth_service.py         password hashing, register, login
-    token_service.py        JWT token create and read
-    role_service.py         role check from the token
+    token_service.py        JWT create and read
+    role_service.py         role check against the database
     validation_service.py   validation of the seven values
     model_service.py        connects the ML model to the backend
     recommendation_service.py   validate, predict, save
     history_service.py      farmer history
+    expert_service.py       expert review of recommendations
     advice_service.py       expert advice rules
     admin_service.py        user and crop management
   routes/                   JSON API
+    dependencies.py         login and role guard (require_roles)
     auth_routes.py          register and login
-frontend/    React frontend (to be added)
+    recommendation_routes.py   recommend and history
+    expert_routes.py        expert endpoints
+    admin_routes.py         admin endpoints
+  test_auth.py              developer script for service functions
+DB/Schema.sql               database script (tables, rules, crops, sample users)
+frontend/                   React frontend (to be added)
 ml/
   Crop_recommendation.csv   dataset
   explore.py                checks the dataset
   train.py                  trains, compares and saves the model
   predict.py                validates input and returns the top 3 crops
   model.joblib              saved model (created by train.py)
-docs/        project documentation
-schema.sql   database script
+docs/                       diagrams and project documentation
 ```
 
 ## Status
 
 | Part | Status |
 |---|---|
-| Documentation | Done |
+| Documentation and diagrams | Done |
 | Machine learning model | Done |
 | Database (MS SQL Server) | Done |
 | Data Access Layer | Done |
 | Business Logic Layer (services) | Done |
-| API routes | Register and login done, the rest to be added |
-| React frontend | To be added |
-| Tests | To be added |
+| API routes (15 endpoints) | Done |
+| API testing (Swagger, manual) | In progress |
+| React frontend | Not started yet (the API is used through Swagger at `/docs`) |
+| Automated tests | To be added |
 | Deployment | To be added |
+
+## Quick start
+
+Requirements: Python 3.12 or newer, MS SQL Server, and ODBC Driver 18 for SQL Server.
+
+1. **Create the database.** In SSMS create an empty database named `db_CropRecommendation`, then run `DB/Schema.sql`. Expect 22 crops and 3 sample users.
+2. **Install the packages.**
+   ```
+   pip install fastapi uvicorn sqlalchemy pyodbc pandas scikit-learn joblib bcrypt pyjwt
+   ```
+3. **Set a secret key** (PowerShell, current terminal only):
+   ```
+   $env:SECRET_KEY = "put-a-long-random-text-here"
+   ```
+4. **Train the model** (only if `ml/model.joblib` is missing): `python ml/train.py`
+5. **Start the server from the project root:**
+   ```
+   uvicorn main:app --app-dir backend --reload
+   ```
+6. Open `http://127.0.0.1:8000/docs`, call `POST /auth/login`, copy the `access_token`, click **Authorize** and paste it.
+
+`DB/Schema.sql` also creates three sample users (admin, expert and farmer). Their emails and passwords are written in the comment above the user inserts in that script. Change or delete them before final submission.
 
 ## Machine learning model
 
@@ -172,6 +241,7 @@ python ml/predict.py     # run three example predictions
 ## Database
 
 - Database: MS SQL Server, database name `db_CropRecommendation`.
+- Script: `DB/Schema.sql` (run it in SSMS; it recreates the six tables, adds the 22 crops and three sample users).
 - Six tables: `tbl_Users`, `tbl_SoilData`, `tbl_Recommendations`, `tbl_Crops`, `tbl_RecommendationCrops`, `tbl_Advice`.
 - Rules in the database: primary keys, foreign keys, UNIQUE rules (user email, crop name, one recommendation per soil record, one row per crop in a recommendation), and CHECK rules (role, pH 0 to 14, humidity 0 to 100, score 0 to 1).
 - Deleting a recommendation also deletes its advice and saved crops. A user or crop that is already in use cannot be deleted.
@@ -190,73 +260,89 @@ python ml/predict.py     # run three example predictions
 | Login tokens | JWT (PyJWT), valid for 60 minutes |
 | ML | scikit-learn model loaded with joblib |
 
-The backend follows the layered architecture of the project documentation. Each layer talks only to the layer next to it.
-
 ### Data Access Layer (`backend/db`)
 
 This is the only place that contains database code.
 
 - `database.py` connects to `db_CropRecommendation` with Windows authentication. `get_db()` gives one session per request and always closes it afterwards.
 - `models.py` has one class for each table, using the same table and column names as the database.
-- `user_queries.py`: create user, find by email, list, change role, delete, check whether a user has saved data.
+- `user_queries.py`: create user, find by email, find by id, list, change role, delete, check whether a user has saved data.
 - `crop_queries.py`: add, update, delete, list, find by name, check whether a crop is in use.
-- `soil_recommendation_queries.py`: save a recommendation, list recommendations by farmer, get one recommendation with its crops and scores. Saving puts the soil values, the recommendation and the three crops in one transaction, so if any step fails nothing is saved.
+- `soil_recommendation_queries.py`: save a recommendation, list recommendations (by farmer or all), get one recommendation with its crops and scores. Saving uses one transaction.
 - `advice_queries.py`: save advice, list advice of one recommendation.
 
 ### Business Logic Layer (`backend/services`)
 
-These files contain the rules. They never write SQL and call the Data Access Layer instead.
+These files contain the rules. They never write SQL.
 
 | File | What it does |
 |---|---|
 | `auth_service.py` | Hashes passwords. Register always creates a farmer and refuses a used email. Login gives the same error for a wrong email or a wrong password. |
-| `token_service.py` | Creates and reads the JWT (user id, role, expiry). The secret key comes from the `SECRET_KEY` environment variable. |
-| `role_service.py` | Reads the token and allows only the roles listed for a feature. Another role gets "Access denied". |
+| `token_service.py` | Creates and reads the JWT. The secret key comes from the `SECRET_KEY` environment variable. |
+| `role_service.py` | Reads the token and allows only the roles listed for a feature. A wrong role gets 403. |
 | `validation_service.py` | Checks that the seven values are present, numeric, finite and in range, and lists every problem at once. |
 | `model_service.py` | Uses the saved model to return the top three crops with scores. |
 | `recommendation_service.py` | Validates, predicts, looks up the crop ids, saves everything in one transaction and returns the result. |
 | `history_service.py` | Returns a farmer's own recommendations, and one entry with its crops and expert advice. |
+| `expert_service.py` | Lists all recommendations and returns one with its advice for review. |
 | `advice_service.py` | Accepts advice only if it is not empty, is at most 2000 characters, and the recommendation exists. |
 | `admin_service.py` | Lists users, changes roles, deletes users, and adds, updates and deletes crops. Refuses to delete a user or crop that is in use. |
 
-Services report problems with clear messages (`ValueError` for bad input, `PermissionError` for a wrong role). The API layer turns them into HTTP responses.
+## API reference
 
-### API (`backend/routes`)
+Protected endpoints need the header `Authorization: Bearer <token>`.
 
-| Method | URL | What it does |
-|---|---|---|
-| POST | `/auth/register` | Creates a farmer account |
-| POST | `/auth/login` | Returns an access token and the role |
+| Method | URL | Role | What it does |
+|---|---|---|---|
+| POST | `/auth/register` | public | Creates a farmer account |
+| POST | `/auth/login` | public | Returns an access token and the role |
+| POST | `/recommend` | farmer | Validates the seven values and returns the top 3 crops |
+| GET | `/history` | farmer | Lists own recommendations, newest first |
+| GET | `/history/{id}` | farmer | One own recommendation with crops and advice |
+| GET | `/expert/recommendations` | expert | Lists all recommendations |
+| GET | `/expert/recommendations/{id}` | expert | One recommendation with crops and advice |
+| POST | `/expert/recommendations/{id}/advice` | expert | Adds advice |
+| GET | `/admin/users` | admin | Lists users (no passwords) |
+| PUT | `/admin/users/{id}/role` | admin | Changes a role |
+| DELETE | `/admin/users/{id}` | admin | Deletes a user who has no data |
+| GET | `/admin/crops` | admin | Lists crops |
+| POST | `/admin/crops` | admin | Adds a crop |
+| PUT | `/admin/crops/{id}` | admin | Updates a crop |
+| DELETE | `/admin/crops/{id}` | admin | Deletes an unused crop |
 
-CORS is enabled in `backend/main.py` for the React app at `http://localhost:5173`. The recommendation, history, advice and management endpoints will be added next.
+Example request for `POST /recommend`:
 
-### How to run the backend
-
-Requirements: Python, MS SQL Server with the `db_CropRecommendation` database, and the ODBC Driver 18 for SQL Server.
-
-```
-pip install fastapi uvicorn sqlalchemy pyodbc pandas scikit-learn joblib bcrypt pyjwt
-```
-
-Set a secret key for the login tokens (PowerShell, for the current terminal):
-
-```
-$env:SECRET_KEY = "put-a-long-random-text-here"
-```
-
-Start the server from the project root:
-
-```
-uvicorn main:app --app-dir backend --reload
+```json
+{"n": 90, "p": 42, "k": 43, "ph": 6.5, "temperature": 20.9, "humidity": 82, "rainfall": 202.9}
 ```
 
-Open `http://127.0.0.1:8000/docs` to try the endpoints.
+Status codes: 200 success, 400 invalid input, 401 not logged in or invalid token, 403 wrong role, 404 not found, 409 item in use.
 
-### Backend notes and limits
+## Security
+
+- Passwords are stored only as bcrypt hashes.
+- A token holds the user id, the role and an expiry.
+- The user id always comes from the token, never from the request body.
+- Login gives the same message for a wrong email and a wrong password.
+- Set `SECRET_KEY` before deployment. If it is missing, a development default is used.
+- Remove the sample users or change their passwords before submitting or deploying.
+- No `.env` file is committed. Keep secrets in environment variables.
+
+## Backend notes and limits
 
 - Start the server from the project root, because the model is loaded from the path `ml/model.joblib`.
-- The model is loaded once, when the server starts. Loading takes about 6 seconds. Each prediction then takes about 0.02 to 0.08 seconds.
+- The model is loaded once, when the server starts (about 6 seconds). Each prediction then takes about 0.02 to 0.08 seconds.
 - Crop names in `tbl_Crops` must match the model's labels exactly. If an admin renames a crop, recommendations for that crop will fail.
-- The Python models do not repeat every database rule (role check, value ranges, cascade deletes, unique crop pair per recommendation). SQL Server enforces them, so the tables must be created with `schema.sql`, not from the Python models.
-- A farmer can only open their own recommendations. The user id always comes from the token, never from the request.
-- If `SECRET_KEY` is not set, a development default is used. A real key must be set before deployment.
+- The Python models do not repeat every database rule. SQL Server enforces them, so create the tables with `DB/Schema.sql`, not from the Python models.
+- The database connection uses Windows authentication on `localhost`. Change `backend/db/database.py` for another server.
+- The input ranges are written in both `validation_service.py` and `ml/predict.py`. Change both together.
+
+## Still to do
+
+- React frontend (login, soil form, results, history, expert and admin pages).
+- Automated tests.
+- Deployment.
+
+## Credits
+
+Dataset: "Crop Recommendation Dataset" by Atharva Ingle (Kaggle, Apache License 2.0). This is an educational project. Recommendations are initial advice only and do not replace an agriculture expert.
