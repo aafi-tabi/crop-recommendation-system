@@ -73,7 +73,7 @@ backend/
     recommendation_routes.py   recommend and history
     expert_routes.py        expert endpoints
     admin_routes.py         admin endpoints
-  test_auth.py              developer script for service functions
+  tests/                    pytest tests (temporary database)
 DB/Schema.sql               database script (tables, rules, crops, sample users)
 frontend/                   React frontend (to be added)
 ml/
@@ -81,6 +81,7 @@ ml/
   explore.py                checks the dataset
   train.py                  trains, compares and saves the model
   predict.py                validates input and returns the top 3 crops
+  ranges.py                 allowed input ranges (defined once)
   model.joblib              saved model (created by train.py)
 docs/                       diagrams and project documentation
 ```
@@ -97,7 +98,7 @@ docs/                       diagrams and project documentation
 | API routes (15 endpoints) | Done |
 | API testing (Swagger, manual) | In progress |
 | React frontend | Not started yet (the API is used through Swagger at `/docs`) |
-| Automated tests | To be added |
+| Automated tests | Started (user and crop management) |
 | Deployment | To be added |
 
 ## Quick start
@@ -236,7 +237,18 @@ python ml/predict.py     # run three example predictions
 - The test accuracy of 99.55% is very high because the crops in this dataset have clearly separated value ranges. Results on real farm data, other regions or other seasons may be lower. Test accuracy on the same dataset should not be taken as real-world accuracy.
 - The model does not use soil type, season, location, market price or crop history.
 - The values must be entered by the user. Nothing is read from sensors or weather services.
-- The input ranges in `predict.py` are set by the developers. They are wider than the dataset's own ranges, so a value inside the allowed range can still be unlike anything the model saw during training.
+- The input ranges in `ranges.py` are set by the developers. They are wider than the dataset's own ranges, so a value inside the allowed range can still be unlike anything the model saw during training.
+
+## Tests
+
+The tests cover user and crop management. They use a temporary SQLite database in memory, so your SQL Server data is not changed. Install the project packages first, then run from the project root:
+
+```
+pip install pytest
+python -m pytest backend/tests -v
+```
+
+SQLite does not enforce every SQL Server rule, so these tests check the service rules, not the database constraints.
 
 ## Database
 
@@ -335,12 +347,12 @@ Status codes: 200 success, 400 invalid input, 401 not logged in or invalid token
 - Crop names in `tbl_Crops` must match the model's labels exactly. If an admin renames a crop, recommendations for that crop will fail.
 - The Python models do not repeat every database rule. SQL Server enforces them, so create the tables with `DB/Schema.sql`, not from the Python models.
 - The database connection uses Windows authentication on `localhost`. Change `backend/db/database.py` for another server.
-- The input ranges are written in both `validation_service.py` and `ml/predict.py`. Change both together.
+- The input ranges are defined once, in `ml/ranges.py`.
 
 ## Still to do
 
 - React frontend (login, soil form, results, history, expert and admin pages).
-- Automated tests.
+- More automated tests (recommendation, history, advice and API routes).
 - Deployment.
 
 ## Credits
