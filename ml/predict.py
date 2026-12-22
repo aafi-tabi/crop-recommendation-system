@@ -1,19 +1,17 @@
+import sys
+from pathlib import Path
+
 import joblib
 import pandas as pd
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+
+from ml.ranges import RANGES
 
 model = joblib.load("ml/model.joblib")
 
 FEATURES = ["N", "P", "K", "temperature", "humidity", "ph", "rainfall"]
 
-RANGES = {
-    "N": (0, 200),
-    "P": (0, 200),
-    "K": (0, 250),
-    "temperature": (0, 50),
-    "humidity": (0, 100),
-    "ph": (0, 14),
-    "rainfall": (0, 400),
-}
 
 def validate(values):
     errors = []

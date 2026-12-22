@@ -1,7 +1,6 @@
 import bcrypt
 from sqlalchemy.exc import IntegrityError
 from db.user_queries import create_user, find_user_by_email
-from services.token_service import create_token
 
 
 def hash_password(password):
@@ -31,7 +30,3 @@ def login_user(db, email, password):
     if user is None or not verify_password(password, user.password_hash):
         raise ValueError("Wrong email or password")
     return user
-
-def login_and_get_token(db, email, password):
-    user = login_user(db, email, password)
-    return create_token(user)
