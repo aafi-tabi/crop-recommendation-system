@@ -40,3 +40,6 @@ def is_user_in_use(db, user_id):
     soil = db.scalars(select(SoilData).where(SoilData.user_id == user_id)).first()
     advice = db.scalars(select(Advice).where(Advice.expert_id == user_id)).first()
     return soil is not None or advice is not None
+
+def find_user_by_id(db, user_id):
+    return db.get(User, user_id)

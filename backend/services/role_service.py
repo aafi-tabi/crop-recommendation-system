@@ -1,9 +1,12 @@
+from db.user_queries import find_user_by_id
 from services.token_service import decode_token
 
-    # the main purpose of this file si ensure that the token is valied and not expired by checking that the user is logged by checking it role from token as the logged in user must have the role assigned so their token will also contains it 
 
-def check_role(token, allowed_roles):
-    user = decode_token(token)
-    if user["role"] not in allowed_roles:
+def check_role(db, token, allowed_roles):
+    data = decode_token(token)
+    user = find_user_by_id(db, data["user_id"])
+    if user is None:
+        raise ValueError("User no longer exists")
+    if user.role not in allowed_roles:
         raise PermissionError("Access denied")
-    return user
+    return {"user_id": user.id, "role": user.role}
